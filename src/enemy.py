@@ -13,4 +13,4 @@ class Enemy(pygame.sprite.Sprite):
         self.speed = speed
 
     def update(self) -> None:
-        self.rect.y += self.speeds
+        self.rect.y += self.speed
