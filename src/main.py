@@ -1,19 +1,19 @@
+import sys
 import pygame
 from game import Game
-from settings import FPS, SCREEN_HEIGHT, SCREEN_WIDTH, TITLE
+from settings import FPS, GAME_TITLE, SCREEN_HEIGHT, SCREEN_WIDTH
 
 
 def main() -> None:
     pygame.init()
+    pygame.display.set_caption(GAME_TITLE)
     screen = pygame.display.set_mode((SCREEN_WIDTH, SCREEN_HEIGHT))
-    pygame.display.set_caption(TITLE)
     clock = pygame.time.Clock()
-
-    game = Game(screen)
+    game = Game()
 
     running = True
     while running:
-        current_time = pygame.time.get_ticks()
+        dt = clock.tick(FPS) / 1000.0
 
         for event in pygame.event.get():
             if event.type == pygame.QUIT:
@@ -21,13 +21,12 @@ def main() -> None:
             else:
                 game.handle_event(event)
 
-        game.update(current_time)
-        game.draw()
-
+        game.update(dt)
+        game.draw(screen)
         pygame.display.flip()
-        clock.tick(FPS)
 
     pygame.quit()
+    sys.exit()
 
 
 if __name__ == "__main__":
