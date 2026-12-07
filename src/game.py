@@ -1,215 +1,197 @@
 import json
+import random
 import pygame
-from enemy import Enemy
-from player import Player
+from enemy import HazardOrb, PickupOrb
+from player import SkeletonPlayer
 from settings import (
-    COLOR_BG,
-    COLOR_COIN,
-    COLOR_EXIT,
-    COLOR_OVERLAY,
-    COLOR_TEXT,
-    COLOR_WALL,
-    COIN_RADIUS,
-    EXIT_SIZE,
+    ACCENT_COLOR,
+    BG_COLOR,
+    DANGER_COLOR,
+    FPS,
     HIGHSCORE_FILE,
-    LEVEL_MAP,
-    PLAYER_START_HP,
-    SCREEN_HEIGHT,
-    SCREEN_WIDTH,
-    TILE_SIZE,
+    MUTED_TEXT_COLOR,
+    PANEL_COLOR,
+    PICKUP_SCORE,
+    STATE_GAME_OVER,
+    STATE_MENU,
+    STATE_PAUSED,
+    STATE_PLAYING,
+    TEXT_COLOR,
+    TITLE,
+    WINDOW_HEIGHT,
+    WINDOW_WIDTH,
 )
-
-
-class Wall(pygame.sprite.Sprite):
-    def __init__(self, x: int, y: int, size: int) -> None:
-        super().__init__()
-        self.image = pygame.Surface((size, size))
-        self.image.fill(COLOR_WALL)
-        self.rect = self.image.get_rect(topleft=(x, y))
-
-
-class Coin(pygame.sprite.Sprite):
-    def __init__(self, center_x: int, center_y: int) -> None:
-        super().__init__()
-        diameter = COIN_RADIUS * 2
-        self.image = pygame.Surface((diameter, diameter), pygame.SRCALPHA)
-        pygame.draw.circle(self.image, COLOR_COIN, (COIN_RADIUS, COIN_RADIUS), COIN_RADIUS)
-        self.rect = self.image.get_rect(center=(center_x, center_y))
 
 
 class Game:
     def __init__(self) -> None:
-        self.font = pygame.font.SysFont("arial", 22, bold=True)
-        self.big_font = pygame.font.SysFont("arial", 42, bold=True)
-        self.state = "MENU"  # MENU, PLAYING, PAUSED, GAME_OVER, WIN
-        self.high_score = self._load_highscore()
-        self.reset_level()
+        self.screen = pygame.display.set_mode((WINDOW_WIDTH, WINDOW_HEIGHT))
+        pygame.display.set_caption(TITLE)
+        self.clock = pygame.time.Clock()
+
+        self.font_large = pygame.font.SysFont("Arial", 44, bold=True)
+        self.font_medium = pygame.font.SysFont("Arial", 24, bold=True)
+        self.font_small = pygame.font.SysFont("Arial", 18)
+
+        self.highscore = self._load_highscore()
+        self.state = STATE_MENU
+        self.score = 0
+        self.elapsed_time = 0.0
+        self.hazard_timer = 0.0
+
+        self.player = SkeletonPlayer()
+        self.pickups = pygame.sprite.Group()
+        self.hazards = pygame.sprite.Group()
+        self._reset_world()
 
     def _load_highscore(self) -> int:
         if not HIGHSCORE_FILE.exists():
             return 0
         try:
             data = json.loads(HIGHSCORE_FILE.read_text(encoding="utf-8"))
-            return int(data.get("high_score", 0))
+            return int(data.get("highscore", 0))
         except (OSError, ValueError, TypeError):
             return 0
 
     def _save_highscore(self) -> None:
-        if self.score > self.high_score:
-            self.high_score = self.score
         try:
             HIGHSCORE_FILE.write_text(
-                json.dumps({"high_score": self.high_score}, ensure_ascii=False, indent=2),
+                json.dumps({"highscore": self.highscore}, indent=2),
                 encoding="utf-8",
             )
         except OSError:
             pass
 
-    def reset_level(self) -> None:
-        self.walls = pygame.sprite.Group()
-        self.enemies = pygame.sprite.Group()
-        self.coins = pygame.sprite.Group()
-        self.player_group = pygame.sprite.GroupSingle()
-        self.exit_rect = pygame.Rect(0, 0, EXIT_SIZE, EXIT_SIZE)
-
-        player_start = (TILE_SIZE, TILE_SIZE)
-        for row_idx, row in enumerate(LEVEL_MAP):
-            for col_idx, cell in enumerate(row):
-                x = col_idx * TILE_SIZE
-                y = row_idx * TILE_SIZE
-                if cell == "#":
-                    self.walls.add(Wall(x, y, TILE_SIZE))
-                elif cell == "P":
-                    player_start = (x + 6, y + 6)
-                elif cell == "E":
-                    self.enemies.add(Enemy(x + 6, y + 6))
-                elif cell == "C":
-                    self.coins.add(Coin(x + TILE_SIZE // 2, y + TILE_SIZE // 2))
-                elif cell == "X":
-                    self.exit_rect = pygame.Rect(
-                        x + (TILE_SIZE - EXIT_SIZE) // 2,
-                        y + (TILE_SIZE - EXIT_SIZE) // 2,
-                        EXIT_SIZE,
-                        EXIT_SIZE,
-                    )
-
-        player = Player(*player_start)
-        self.player_group.add(player)
-        self.hp = PLAYER_START_HP
+    def _reset_world(self) -> None:
         self.score = 0
-        self.invulnerable_timer = 0.0
+        self.elapsed_time = 0.0
+        self.hazard_timer = 0.6
+        self.player = SkeletonPlayer()
+        self.pickups.empty()
+        self.hazards.empty()
+        for _ in range(3):
+            self.pickups.add(PickupOrb(PICKUP_SCORE))
 
-    def handle_event(self, event: pygame.event.Event) -> None:
-        if event.type != pygame.KEYDOWN:
-            return
+    def _start_game(self) -> None:
+        self._reset_world()
+        self.state = STATE_PLAYING
 
-        if self.state == "MENU":
-            if event.key in (pygame.K_RETURN, pygame.K_SPACE):
-                self.reset_level()
-                self.state = "PLAYING"
-        elif self.state == "PLAYING":
-            if event.key in (pygame.K_p, pygame.K_ESCAPE):
-                self.state = "PAUSED"
-        elif self.state == "PAUSED":
-            if event.key in (pygame.K_p, pygame.K_ESCAPE):
-                self.state = "PLAYING"
-            elif event.key == pygame.K_r:
-                self.reset_level()
-                self.state = "PLAYING"
-        elif self.state in ("GAME_OVER", "WIN"):
-            if event.key in (pygame.K_r, pygame.K_RETURN, pygame.K_SPACE):
-                self.reset_level()
-                self.state = "PLAYING"
+    def _handle_events(self) -> bool:
+        for event in pygame.event.get():
+            if event.type == pygame.QUIT:
+                return False
+            if event.type == pygame.KEYDOWN:
+                if event.key in (pygame.K_p, pygame.K_ESCAPE):
+                    if self.state == STATE_PLAYING:
+                        self.state = STATE_PAUSED
+                    elif self.state == STATE_PAUSED:
+                        self.state = STATE_PLAYING
+                elif event.key in (pygame.K_RETURN, pygame.K_SPACE):
+                    if self.state in (STATE_MENU, STATE_GAME_OVER):
+                        self._start_game()
+            elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+                if self.state in (STATE_MENU, STATE_GAME_OVER):
+                    self._start_game()
+        return True
 
-    def update(self, dt: float) -> None:
-        if self.state != "PLAYING":
-            return
+    def _update_playing(self, dt: float) -> None:
+        self.elapsed_time += dt
+        speed_scale = 1.0 + min(1.8, self.elapsed_time / 25.0)
+        spawn_interval = max(0.35, 1.25 - self.elapsed_time * 0.02)
 
-        player = self.player_group.sprite
-        if player is None:
-            return
+        self.player.update(dt, pygame.mouse.get_pos())
+        self.pickups.update(dt)
+        self.hazards.update(dt)
 
-        if self.invulnerable_timer > 0:
-            self.invulnerable_timer = max(0.0, self.invulnerable_timer - dt)
+        self.hazard_timer -= dt
+        if self.hazard_timer <= 0.0:
+            self.hazards.add(HazardOrb(speed_scale=speed_scale))
+            self.hazard_timer = spawn_interval
 
-        player.update(dt, self.walls)
-        self.enemies.update(dt, self.walls)
+        while len(self.pickups) < 3:
+            self.pickups.add(PickupOrb(PICKUP_SCORE))
 
-        collected = pygame.sprite.spritecollide(player, self.coins, True)
-        if collected:
-            self.score += 100 * len(collected)
+        collected = pygame.sprite.spritecollide(self.player, self.pickups, dokill=True)
+        for orb in collected:
+            self.score += orb.value
+            if self.score > self.highscore:
+                self.highscore = self.score
 
-        if self.invulnerable_timer <= 0:
-            if pygame.sprite.spritecollide(player, self.enemies, False):
-                self.hp -= 1
-                self.invulnerable_timer = 1.2
-                if self.hp <= 0:
-                    self._save_highscore()
-                    self.state = "GAME_OVER"
-                    return
+        hits = pygame.sprite.spritecollide(self.player, self.hazards, dokill=True)
+        if hits and self.player.take_damage(1):
+            if self.player.hp <= 0:
+                self._save_highscore()
+                self.state = STATE_GAME_OVER
 
-        if player.rect.colliderect(self.exit_rect):
-            self.score += 250
-            self._save_highscore()
-            self.state = "WIN"
+    def _draw_hud(self) -> None:
+        pygame.draw.rect(self.screen, PANEL_COLOR, (0, 0, WINDOW_WIDTH, 48))
+        pygame.draw.line(self.screen, (45, 52, 68), (0, 48), (WINDOW_WIDTH, 48), 1)
 
-    def _draw_center_box(self, surface: pygame.Surface, title: str, subtitle: str) -> None:
-        overlay = pygame.Surface((SCREEN_WIDTH, SCREEN_HEIGHT), pygame.SRCALPHA)
-        overlay.fill((*COLOR_OVERLAY, 185))
-        surface.blit(overlay, (0, 0))
+        score_surf = self.font_medium.render(f"Score: {self.score}", True, TEXT_COLOR)
+        best_surf = self.font_small.render(f"Best: {self.highscore}", True, MUTED_TEXT_COLOR)
+        hp_surf = self.font_medium.render(
+            f"HP: {self.player.hp}/{self.player.max_hp}",
+            True,
+            ACCENT_COLOR if self.player.hp > 1 else DANGER_COLOR,
+        )
+        hint_surf = self.font_small.render("P / Esc: Pause", True, MUTED_TEXT_COLOR)
 
-        title_surf = self.big_font.render(title, True, COLOR_TEXT)
-        sub_surf = self.font.render(subtitle, True, COLOR_TEXT)
+        self.screen.blit(score_surf, (18, 10))
+        self.screen.blit(best_surf, (175, 14))
+        self.screen.blit(hp_surf, (320, 10))
+        self.screen.blit(hint_surf, (WINDOW_WIDTH - hint_surf.get_width() - 18, 14))
 
-        surface.blit(
+    def _draw_overlay(self, title: str, subtitle: str, accent: tuple[int, int, int]) -> None:
+        overlay = pygame.Surface((WINDOW_WIDTH, WINDOW_HEIGHT), pygame.SRCALPHA)
+        overlay.fill((10, 12, 18, 175))
+        self.screen.blit(overlay, (0, 0))
+
+        title_surf = self.font_large.render(title, True, accent)
+        sub_surf = self.font_small.render(subtitle, True, TEXT_COLOR)
+        info_surf = self.font_small.render(
+            f"Score: {self.score}   |   High Score: {self.highscore}",
+            True,
+            MUTED_TEXT_COLOR,
+        )
+
+        self.screen.blit(
             title_surf,
-            title_surf.get_rect(center=(SCREEN_WIDTH // 2, SCREEN_HEIGHT // 2 - 28)),
+            title_surf.get_rect(center=(WINDOW_WIDTH // 2, WINDOW_HEIGHT // 2 - 42)),
         )
-        surface.blit(
+        self.screen.blit(
+            info_surf,
+            info_surf.get_rect(center=(WINDOW_WIDTH // 2, WINDOW_HEIGHT // 2 + 6)),
+        )
+        self.screen.blit(
             sub_surf,
-            sub_surf.get_rect(center=(SCREEN_WIDTH // 2, SCREEN_HEIGHT // 2 + 24)),
+            sub_surf.get_rect(center=(WINDOW_WIDTH // 2, WINDOW_HEIGHT // 2 + 44)),
         )
 
-    def draw(self, surface: pygame.Surface) -> None:
-        surface.fill(COLOR_BG)
-        self.walls.draw(surface)
-        pygame.draw.rect(surface, COLOR_EXIT, self.exit_rect, border_radius=6)
-        self.coins.draw(surface)
-        self.enemies.draw(surface)
+    def _draw(self) -> None:
+        self.screen.fill(BG_COLOR)
+        self.pickups.draw(self.screen)
+        self.hazards.draw(self.screen)
+        self.player.draw(self.screen)
+        self._draw_hud()
 
-        player = self.player_group.sprite
-        if player is not None:
-            if self.invulnerable_timer <= 0 or int(self.invulnerable_timer * 10) % 2 == 0:
-                surface.blit(player.image, player.rect)
+        if self.state == STATE_MENU:
+            self._draw_overlay(
+                TITLE,
+                "Move mouse to steer • Collect green orbs • Avoid red hazards • Click or press Enter",
+                ACCENT_COLOR,
+            )
+        elif self.state == STATE_PAUSED:
+            self._draw_overlay("PAUSED", "Press P or Esc to resume", TEXT_COLOR)
+        elif self.state == STATE_GAME_OVER:
+            self._draw_overlay("GAME OVER", "Click or press Enter / Space to play again", DANGER_COLOR)
 
-        hud_text = (
-            f"HP: {self.hp}   |   Score: {self.score}   |   "
-            f"High Score: {self.high_score}   |   P: Pause"
-        )
-        hud_surf = self.font.render(hud_text, True, COLOR_TEXT)
-        surface.blit(hud_surf, (16, 8))
+        pygame.display.flip()
 
-        if self.state == "MENU":
-            self._draw_center_box(
-                surface,
-                "LABYRINTH ESCAPE",
-                "WASD / Arrows — move | Collect coins & reach purple exit | Enter to start",
-            )
-        elif self.state == "PAUSED":
-            self._draw_center_box(
-                surface,
-                "PAUSED",
-                "P / Esc — resume   |   R — restart",
-            )
-        elif self.state == "GAME_OVER":
-            self._draw_center_box(
-                surface,
-                "GAME OVER",
-                f"Score: {self.score} | Best: {self.high_score} | Press R or Enter to retry",
-            )
-        elif self.state == "WIN":
-            self._draw_center_box(
-                surface,
-                "ESCAPED!",
-                f"Score: {self.score} | Best: {self.high_score} | Press R or Enter to play again",
-            )
+    def run(self) -> None:
+        running = True
+        while running:
+            dt = min(0.05, self.clock.tick(FPS) / 1000.0)
+            running = self._handle_events()
+            if self.state == STATE_PLAYING:
+                self._update_playing(dt)
+            self._draw()

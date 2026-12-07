@@ -1,50 +1,86 @@
+import math
 import random
 import pygame
-from settings import COLOR_ENEMY, ENEMY_SIZE, ENEMY_SPEED
+from settings import ACCENT_COLOR, DANGER_COLOR, WINDOW_HEIGHT, WINDOW_WIDTH
 
 
-class Enemy(pygame.sprite.Sprite):
-    def __init__(self, x: int, y: int, speed: float = ENEMY_SPEED) -> None:
+class PickupOrb(pygame.sprite.Sprite):
+    def __init__(self, value: int = 10) -> None:
         super().__init__()
-        self.image = pygame.Surface((ENEMY_SIZE, ENEMY_SIZE))
-        self.image.fill(COLOR_ENEMY)
-        self.rect = self.image.get_rect(topleft=(x, y))
-        self.pos_x = float(self.rect.x)
-        self.pos_y = float(self.rect.y)
-        self.speed = speed
-        self.dir_x, self.dir_y = self._pick_direction()
-        self.change_timer = 0.8
+        self.value = value
+        self.radius = 11
+        self.image = pygame.Surface((self.radius * 2 + 6, self.radius * 2 + 6), pygame.SRCALPHA)
+        pygame.draw.circle(
+            self.image,
+            ACCENT_COLOR,
+            (self.radius + 3, self.radius + 3),
+            self.radius,
+        )
+        pygame.draw.circle(
+            self.image,
+            (220, 252, 231),
+            (self.radius + 3, self.radius + 3),
+            4,
+        )
+        margin = 60
+        self.rect = self.image.get_rect(
+            center=(
+                random.randint(margin, WINDOW_WIDTH - margin),
+                random.randint(margin + 50, WINDOW_HEIGHT - margin),
+            )
+        )
+        self.pulse_phase = random.uniform(0.0, math.tau)
 
-    def _pick_direction(self) -> tuple[float, float]:
-        directions = [(1.0, 0.0), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0)]
-        return random.choice(directions)
+    def update(self, dt: float) -> None:
+        self.pulse_phase = (self.pulse_phase + dt * 4.0) % math.tau
 
-    def update(self, dt: float, walls: pygame.sprite.Group) -> None:
-        self.change_timer -= dt
-        if self.change_timer <= 0:
-            self.dir_x, self.dir_y = self._pick_direction()
-            self.change_timer = random.uniform(0.6, 1.4)
 
-        self.pos_x += self.dir_x * self.speed * dt
-        self.rect.x = round(self.pos_x)
-        hit_x = pygame.sprite.spritecollide(self, walls, False)
-        if hit_x:
-            for wall in hit_x:
-                if self.dir_x > 0:
-                    self.rect.right = wall.rect.left
-                elif self.dir_x < 0:
-                    self.rect.left = wall.rect.right
-            self.pos_x = float(self.rect.x)
-            self.dir_x, self.dir_y = self._pick_direction()
+class HazardOrb(pygame.sprite.Sprite):
+    def __init__(self, speed_scale: float = 1.0) -> None:
+        super().__init__()
+        self.radius = 14
+        self.image = pygame.Surface((self.radius * 2 + 6, self.radius * 2 + 6), pygame.SRCALPHA)
+        pygame.draw.circle(
+            self.image,
+            DANGER_COLOR,
+            (self.radius + 3, self.radius + 3),
+            self.radius,
+        )
+        pygame.draw.circle(
+            self.image,
+            (127, 29, 29),
+            (self.radius + 3, self.radius + 3),
+            6,
+        )
 
-        self.pos_y += self.dir_y * self.speed * dt
-        self.rect.y = round(self.pos_y)
-        hit_y = pygame.sprite.spritecollide(self, walls, False)
-        if hit_y:
-            for wall in hit_y:
-                if self.dir_y > 0:
-                    self.rect.bottom = wall.rect.top
-                elif self.dir_y < 0:
-                    self.rect.top = wall.rect.bottom
-            self.pos_y = float(self.rect.y)
-            self.dir_x, self.dir_y = self._pick_direction()
+        edge = random.choice(["top", "bottom", "left", "right"])
+        if edge == "top":
+            pos = pygame.Vector2(random.uniform(40, WINDOW_WIDTH - 40), -20)
+        elif edge == "bottom":
+            pos = pygame.Vector2(random.uniform(40, WINDOW_WIDTH - 40), WINDOW_HEIGHT + 20)
+        elif edge == "left":
+            pos = pygame.Vector2(-20, random.uniform(68, WINDOW_HEIGHT - 40))
+        else:
+            pos = pygame.Vector2(WINDOW_WIDTH + 20, random.uniform(68, WINDOW_HEIGHT - 40))
+
+        target = pygame.Vector2(
+            random.uniform(120, WINDOW_WIDTH - 120),
+            random.uniform(120, WINDOW_HEIGHT - 120),
+        )
+        direction = target - pos
+        if direction.length_squared() == 0:
+            direction = pygame.Vector2(1, 0)
+        self.velocity = direction.normalize() * random.uniform(110.0, 190.0) * speed_scale
+        self.pos = pos
+        self.rect = self.image.get_rect(center=(int(self.pos.x), int(self.pos.y)))
+
+    def update(self, dt: float) -> None:
+        self.pos += self.velocity * dt
+        self.rect.center = (int(self.pos.x), int(self.pos.y))
+        if (
+            self.pos.x < -80
+            or self.pos.x > WINDOW_WIDTH + 80
+            or self.pos.y < -80
+            or self.pos.y > WINDOW_HEIGHT + 80
+        ):
+            self.kill()

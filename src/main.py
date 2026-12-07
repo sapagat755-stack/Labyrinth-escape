@@ -1,32 +1,23 @@
 import sys
+from pathlib import Path
 import pygame
-from game import Game
-from settings import FPS, GAME_TITLE, SCREEN_HEIGHT, SCREEN_WIDTH
+
+SRC_DIR = Path(__file__).resolve().parent
+if str(SRC_DIR) not in sys.path:
+    sys.path.insert(0, str(SRC_DIR))
+
+from game import Game  # noqa: E402
 
 
 def main() -> None:
     pygame.init()
-    pygame.display.set_caption(GAME_TITLE)
-    screen = pygame.display.set_mode((SCREEN_WIDTH, SCREEN_HEIGHT))
-    clock = pygame.time.Clock()
+    try:
+        pygame.mixer.init()
+    except pygame.error:
+        pass
     game = Game()
-
-    running = True
-    while running:
-        dt = clock.tick(FPS) / 1000.0
-
-        for event in pygame.event.get():
-            if event.type == pygame.QUIT:
-                running = False
-            else:
-                game.handle_event(event)
-
-        game.update(dt)
-        game.draw(screen)
-        pygame.display.flip()
-
+    game.run()
     pygame.quit()
-    sys.exit()
 
 
 if __name__ == "__main__":

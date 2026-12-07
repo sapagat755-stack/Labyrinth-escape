@@ -2,48 +2,39 @@ from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 ASSETS_DIR = BASE_DIR / "assets"
+IMAGES_DIR = ASSETS_DIR / "images"
+SOUNDS_DIR = ASSETS_DIR / "sounds"
+FONTS_DIR = ASSETS_DIR / "fonts"
 HIGHSCORE_FILE = BASE_DIR / "highscore.json"
 
-SCREEN_WIDTH = 960
-SCREEN_HEIGHT = 640
+WINDOW_WIDTH = 1000
+WINDOW_HEIGHT = 700
 FPS = 60
-GAME_TITLE = "Labyrinth Escape"
+TITLE = "Procedural Skeleton"
 
-# Цвета (RGB)
-COLOR_BG = (18, 20, 28)
-COLOR_WALL = (58, 66, 92)
-COLOR_PLAYER = (72, 219, 151)
-COLOR_ENEMY = (235, 77, 75)
-COLOR_COIN = (249, 202, 36)
-COLOR_EXIT = (104, 109, 224)
-COLOR_TEXT = (240, 242, 248)
-COLOR_OVERLAY = (10, 12, 18)
+BG_COLOR = (18, 20, 26)
+PANEL_COLOR = (28, 32, 42)
+TEXT_COLOR = (238, 242, 246)
+MUTED_TEXT_COLOR = (156, 163, 175)
+ACCENT_COLOR = (74, 222, 128)
+DANGER_COLOR = (248, 113, 113)
+BONE_COLOR = (235, 232, 220)
+JOINT_COLOR = (148, 163, 184)
 
-# Игрок и враг
-PLAYER_SPEED = 260.0
-PLAYER_SIZE = 28
-PLAYER_START_HP = 3
-ENEMY_SPEED = 145.0
-ENEMY_SIZE = 28
-COIN_RADIUS = 9
-EXIT_SIZE = 40
+INITIAL_HP = 5
+PICKUP_SCORE = 10
+HAZARD_DAMAGE = 1
+INVULNERABILITY_DURATION = 1.0
 
-# Карта уровня: '#' — стена, 'P' — старт игрока, 'E' — враг, 'C' — монета, 'X' — выход
-LEVEL_MAP = [
-    "########################",
-    "#P.....#.......#......X#",
-    "#.###..#.#####.#.#####.#",
-    "#.#....#.....#.#.....#.#",
-    "#.#.####.###.#.#####.#.#",
-    "#.#......#...#...#...#.#",
-    "#.######.#.#####.#.###.#",
-    "#........#.......#.....#",
-    "#.####.#####.###.#####.#",
-    "#....#.....#...#.....E.#",
-    "####.#.###.#.#.#.###.###",
-    "#....#...#.#.#.#...#...#",
-    "#.######.#.#.#.###.###.#",
-    "#C.......#...#.......C.#",
-    "########################",
-]
-TILE_SIZE = 40
+SPINE_COUNT = 16
+SPINE_SPACING = 16.0
+HEAD_RADIUS = 13
+SPINE_BASE_RADIUS = 9.0
+SPINE_MIN_RADIUS = 3.0
+LEG_LENGTH_1 = 22.0
+LEG_LENGTH_2 = 22.0
+
+STATE_MENU = "MENU"
+STATE_PLAYING = "PLAYING"
+STATE_PAUSED = "PAUSED"
+STATE_GAME_OVER = "GAME_OVER"
